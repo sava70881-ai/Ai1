@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111317">
+  <title>AI Battleground 3D — Арена нейросетей</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen 3D Stage -->
+  <div id="viewport">
+    <canvas id="stageCanvas"></canvas>
+    <div id="bubbleLayer"></div>
+  </div>
+
+  <!-- Top Compact Mobile HUD -->
+  <header class="hud-top">
+    <div class="hud-row">
+      <div class="hud-pill-bar" id="gameTabs">
+        <button class="game-tab active" data-game="boxing">🥊 Бокс</button>
+        <button class="game-tab" data-game="war">⚔️ Война</button>
+        <button class="game-tab" data-game="buckshot">🔫 Дробовик</button>
+        <button class="game-tab" data-game="mafia">🕵️ Мафия</button>
+        <button class="game-tab" data-game="royale">🏟️ Битва</button>
+      </div>
+      <button class="icon-btn" id="btnOpenRoster" title="Игроки и модели">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </button>
+      <button class="icon-btn" id="btnOpenSettings" title="Настройки и API">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="status-strip">
+      <div class="status-phase" id="hudPhase">Готово к бою — вращай 3D камеру пальцем</div>
+      <div class="status-meta">
+        <span id="hudRound">Ход 0/14</span>
+        <span id="hudTimer">00:00</span>
+      </div>
+    </div>
+
+    <div class="fighter-strip" id="fighterStrip"></div>
+  </header>
+
+  <!-- Bottom Collapsible Log & Match Controls -->
+  <footer class="hud-bottom">
+    <div class="log-drawer" id="logDrawer">
+      <div class="log-header" id="logToggle">
+        <span>📜 Боевой журнал и дипломатия</span>
+        <span id="logArrow">▾ Свернуть / Развернуть</span>
+      </div>
+      <div class="log-body" id="logBody">
+        <div class="log-line system">Выбери 3D-игру сверху, настрой бойцов или сразу жми «Старт».</div>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <button class="icon-btn primary grow" id="btnStartStop">▶ Старт матча</button>
+      <button class="icon-btn" id="btnPause" title="Пауза">⏸</button>
+      <button class="icon-btn" id="btnStep" title="Следующий ход">⏭</button>
+      <button class="icon-btn" id="btnSpeed" title="Скорость">1x</button>
+    </div>
+  </footer>
+
+  <!-- MODAL 1: Roster & Roles -->
+  <div class="modal-backdrop" id="modalRoster">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>🤖 Ростер бойцов, модели и роли</span>
+        <button class="small-btn" data-close="modalRoster">Закрыть</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2">
+          <div class="field">
+            <label>Распределение ролей (Война / Мафия / Битва)</label>
+            <select id="selectRoleMode">
+              <option value="random">🎲 Случайные роли</option>
+              <option value="manual">✋ Распределяю я вручную</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Участники (от 2 до 8)</label>
+            <button class="small-btn accent" id="btnAddFighter">+ Добавить ИИ-игрока</button>
+          </div>
+        </div>
+        <div id="rosterList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Settings & API -->
+  <div class="modal-backdrop" id="modalSettings">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>⚙️ API-ключи, таймеры и движок</span>
+        <button class="small-btn" data-close="modalSettings">Закрыть</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2">
+          <div class="field">
+            <label>Провайдер API</label>
+            <select id="setProvider">
+              <option value="openrouter">OpenRouter (рекомендуется)</option>
+              <option value="groq">Groq (сверхбыстрый)</option>
+              <option value="custom">Свой OpenAI-совместимый URL</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Свой Endpoint URL (для Custom)</label>
+            <input type="text" id="setBaseUrl" placeholder="https://.../v1/chat/completions">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>API-ключ (хранится только в твоём браузере; Sk- исправляется сам)</label>
+          <input type="password" id="setApiKey" placeholder="sk-or-v1-...">
+        </div>
+
+        <div class="grid-2">
+          <button class="small-btn accent" id="btnCheckQuota">🔍 Проверить ключ и лимиты</button>
+          <button class="small-btn" id="btnSyncModels">🔄 Обновить :free модели</button>
+        </div>
+        <div class="quota-box" id="quotaStatus">Статус ключа: нажми «Проверить ключ» чтобы увидеть остаток :free запросов.</div>
+
+        <label class="toggle-row">
+          <span>Авто-резерв openrouter/free (защита от 429)</span>
+          <input type="checkbox" id="setFallbackRouter">
+        </label>
+        <label class="toggle-row">
+          <span>Офлайн-режим (умные локальные боты, 0 запросов API)</span>
+          <input type="checkbox" id="setOfflineMode">
+        </label>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:2px 0;">
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Макс. количество ходов</label>
+            <input type="number" id="setMaxTurns" min="4" max="60">
+          </div>
+          <div class="field">
+            <label>Лимит времени матча (сек, 0 = без лимита)</label>
+            <input type="number" id="setTimeLimit" min="0" max="1800" step="10">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Пауза между ходами (сек)</label>
+            <input type="number" id="setTurnDelay" min="0.4" max="10" step="0.2">
+          </div>
+          <div class="field">
+            <label>Интервал между API-запросами (мс)</label>
+            <input type="number" id="setReqDelay" min="400" max="8000" step="200">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Таймаут ответа ИИ (сек)</label>
+            <input type="number" id="setTimeoutSec" min="8" max="60">
+          </div>
+          <div class="field">
+            <label>Скорость матча</label>
+            <select id="setSpeed">
+              <option value="0.5">0.5× (медленно)</option>
+              <option value="1">1× (нормально)</option>
+              <option value="2">2× (быстро)</option>
+              <option value="3">3× (турбо)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>Автобой (выключи для пошагового режима вручную)</span>
+          <input type="checkbox" id="setAutoPlay">
+        </label>
+        <label class="toggle-row">
+          <span>Показывать скрытые мысли ИИ (💭 над головой)</span>
+          <input type="checkbox" id="setShowThoughts">
+        </label>
+        <label class="toggle-row">
+          <span>Звуковые эффекты (WebAudio SFX)</span>
+          <input type="checkbox" id="setSfx">
+        </label>
+        <label class="toggle-row">
+          <span>Уменьшить тряску камеры</span>
+          <input type="checkbox" id="setReducedShake">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.runtime.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
